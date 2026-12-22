@@ -1,7 +1,8 @@
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "bicomon_shares.h"
 
-static BicomonShare shares[BICOMON_MAX_SHARES];
+EXT_RAM_BSS_ATTR static BicomonShare shares[BICOMON_MAX_SHARES];
 static size_t total;
 static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 
