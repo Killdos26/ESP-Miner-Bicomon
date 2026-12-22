@@ -6,6 +6,7 @@
 #include "global_state.h"
 #include "hashrate_monitor_task.h"
 #include "scoreboard.h"
+#include "bicomon_shares.h"
 #include "self_test.h"
 #include "stratum_task.h"
 #include "system.h"
@@ -38,6 +39,7 @@ static result_case_t fixture_case;
 static unsigned fixture_delays;
 static unsigned fixture_submissions;
 static unsigned fixture_scores;
+static unsigned fixture_bicomon;
 static unsigned fixture_notifications;
 static unsigned fixture_self_tests;
 static unsigned fixture_registers;
@@ -134,6 +136,19 @@ esp_err_t result_task_spy_scoreboard_add(
     return ESP_OK;
 }
 
+void result_task_spy_bicomon_shares_add(const asic_job_t *job, uint32_t nonce,
+                                        uint32_t version, double difficulty)
+{
+    TEST_ASSERT_EQUAL_STRING("42", job->job_id);
+    TEST_ASSERT_EQUAL_UINT32(7, nonce);
+    TEST_ASSERT_EQUAL_HEX32(0x20002004, version);
+    TEST_ASSERT_TRUE(difficulty > 0);
+    // Must run after the pool submission
+    TEST_ASSERT_EQUAL_UINT32(fixture_case.pool_diff == 1e-30 ? fixture_bicomon + 1 : 0,
+                             fixture_submissions);
+    fixture_bicomon++;
+}
+
 void result_task_spy_register_read(void *state, register_type_t type,
                                    uint8_t asic_nr, uint32_t value,
                                    uint64_t timestamp)
@@ -181,6 +196,7 @@ static void run_result_case(result_case_t test_case)
     fixture_delays = 0;
     fixture_submissions = 0;
     fixture_scores = 0;
+    fixture_bicomon = 0;
     fixture_notifications = 0;
     fixture_self_tests = 0;
     fixture_registers = 0;
@@ -207,6 +223,7 @@ TEST_CASE("result task submits embedded job snapshots without a job store for ev
         });
         TEST_ASSERT_EQUAL_UINT32(1, fixture_submissions);
         TEST_ASSERT_EQUAL_UINT32(1, fixture_scores);
+        TEST_ASSERT_EQUAL_UINT32(1, fixture_bicomon);
         TEST_ASSERT_EQUAL_UINT32(1, fixture_notifications);
         TEST_ASSERT_EQUAL_UINT32(0, fixture_self_tests);
         TEST_ASSERT_EQUAL_STRING("42", fixture_submitted_id);
@@ -221,7 +238,7 @@ TEST_CASE("result task separates registers and empty ASIC responses",
 {
     run_result_case((result_case_t) {.no_share = true});
     TEST_ASSERT_EQUAL_UINT32(
-        0, fixture_submissions + fixture_scores + fixture_notifications +
+        0, fixture_submissions + fixture_scores + fixture_bicomon + fixture_notifications +
                fixture_self_tests);
 }
 
@@ -231,7 +248,7 @@ TEST_CASE("result task preserves thresholds self test and repeated delivery",
     run_result_case((result_case_t) {.self_test = true});
     TEST_ASSERT_EQUAL_UINT32(1, fixture_self_tests);
     TEST_ASSERT_EQUAL_UINT32(
-        0, fixture_submissions + fixture_scores + fixture_notifications);
+        0, fixture_submissions + fixture_scores + fixture_bicomon + fixture_notifications);
 
     const double difficulties[] = {0, DBL_MAX};
     for (size_t index = 0;

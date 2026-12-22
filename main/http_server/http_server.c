@@ -41,6 +41,7 @@
 #include "embedded_web_ui.h"
 #include "sv2_protocol.h"
 #include "tasks/stratum_task.h"
+#include "tasks/bicomon_shares.h"
 #include "websocket.h"
 #include "websocket_log.h"
 #include "websocket_api.h"
@@ -1745,6 +1746,30 @@ static esp_err_t GET_scoreboard(httpd_req_t * req)
     return res;
 }
 
+static esp_err_t GET_bicomon_shares(httpd_req_t * req)
+{
+    httpd_resp_set_type(req, "application/json");
+
+    cJSON * root = cJSON_CreateArray();
+    BicomonShare share;
+
+    for (size_t i = 0; bicomon_shares_get(i, &share); i++) {
+        char header[sizeof(share.header) * 2 + 1];
+        bin2hex(share.header, sizeof(share.header), header, sizeof(header));
+
+        cJSON *entry = cJSON_CreateObject();
+        cJSON_AddStringToObject(entry, "header", header);
+        cJSON_AddNumberToObject(entry, "difficulty", share.difficulty);
+        cJSON_AddItemToArray(root, entry);
+    }
+
+    esp_err_t res = HTTP_send_json(req, root, &api_common_prebuffer_len);
+
+    cJSON_Delete(root);
+
+    return res;
+}
+
 // HTTP Error (404) Handler - Redirects all requests to the root page
 esp_err_t http_404_error_handler(httpd_req_t * req, httpd_err_code_t err)
 {
@@ -1777,6 +1802,9 @@ esp_err_t start_rest_server(GlobalState * GLOBAL_STATE)
         { .uri = "/api/system/scoreboard",         .method = HTTP_GET,     .handler = GET_scoreboard },
         { .uri = "/api/system/statistics",         .method = HTTP_GET,     .handler = GET_system_statistics },
         { .uri = "/api/system/wifi/scan",          .method = HTTP_GET,     .handler = GET_wifi_scan },
+
+        // Bicomon
+        { .uri = "/api/bicomon/shares",            .method = HTTP_GET,     .handler = GET_bicomon_shares },
 
         // Settings & pools
         { .uri = "/api/system",                    .method = HTTP_PATCH,   .handler = PATCH_update_settings },

@@ -10,6 +10,7 @@
 #include "asic.h"
 #include "freertos/task.h"
 #include "scoreboard.h"
+#include "bicomon_shares.h"
 #include "self_test.h"
 
 static const char *TAG = "asic_result";
@@ -73,6 +74,7 @@ void ASIC_result_task(void *pvParameters)
 
         uint32_t version_bits = asic_result->rolled_version & job->version_mask;
         scoreboard_add(&GLOBAL_STATE->SYSTEM_MODULE.scoreboard, nonce_diff, job->job_id, job->extranonce2, job->ntime, asic_result->nonce, version_bits);
+        bicomon_shares_add(job, asic_result->nonce, asic_result->rolled_version, nonce_diff);
 
         double pool_diff = target_to_diff(job->pool_target);
 
