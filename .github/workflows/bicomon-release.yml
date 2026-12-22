@@ -1,0 +1,113 @@
+name: Bicomon Release
+
+on:
+  schedule:
+    - cron: '17 18 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Official release tag to build, empty for the latest
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  UPSTREAM: https://github.com/bitaxeorg/ESP-Miner
+
+concurrency: bicomon-release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Find official release
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-$(gh api repos/bitaxeorg/ESP-Miner/releases/latest --jq .tag_name)}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+[a-z0-9]*$ ]] || { echo "::error::Unexpected tag $tag"; exit 1; }
+          if gh release view "$tag-bicomon" >/dev/null 2>&1; then
+            echo "$tag-bicomon already exists"
+            exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      # A bicomon-<tag> branch overrides the patch taken from the default branch.
+      - name: Apply Bicomon patch
+        id: patch
+        if: steps.find.outputs.tag
+        env:
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          git fetch "$UPSTREAM" "refs/tags/$TAG:refs/tags/$TAG" master:refs/upstream/master
+          if git rev-parse -q --verify "origin/bicomon-$TAG" >/dev/null; then
+            git diff --binary "$TAG" "origin/bicomon-$TAG" -- . ':!.github' > "$RUNNER_TEMP/bicomon.patch"
+          else
+            git diff --binary "$(git merge-base HEAD refs/upstream/master)" HEAD -- . ':!.github' > "$RUNNER_TEMP/bicomon.patch"
+          fi
+          test -s "$RUNNER_TEMP/bicomon.patch"
+          git checkout --detach "$TAG"
+          git apply --3way "$RUNNER_TEMP/bicomon.patch" || { echo "::error::Patch does not apply to $TAG, push a bicomon-$TAG branch"; exit 1; }
+          git submodule update --init --recursive
+          echo "$TAG-bicomon" > version.txt
+          echo "idf=$(grep -m1 -oP 'esp_idf_version:\s*\K\S+' .github/workflows/build.yml)" >> "$GITHUB_OUTPUT"
+          echo "node=$(grep -m1 -oP "node-version:\s*'?\K[0-9.]+" .github/workflows/build.yml)" >> "$GITHUB_OUTPUT"
+          tar --exclude=.git -czf "$RUNNER_TEMP/esp-miner-$TAG-bicomon-source.tar.gz" .
+      - uses: actions/setup-node@v6
+        if: steps.find.outputs.tag
+        with:
+          node-version: ${{ steps.patch.outputs.node }}
+      - name: Test and build web dist
+        if: steps.find.outputs.tag
+        working-directory: ./main/http_server/axe-os
+        run: |
+          npm ci
+          npm run test:ci
+          npm run build
+      - name: Build unit tests
+        if: steps.find.outputs.tag
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: ${{ steps.patch.outputs.idf }}
+          target: esp32s3
+          command: GITHUB_ACTIONS="true" idf.py build
+          path: 'test-ci'
+      - name: Run unit tests
+        if: steps.find.outputs.tag
+        uses: bitaxeorg/esp32-qemu-test-action@v6
+        with:
+          path: 'test-ci'
+      - name: Check unit test results
+        if: steps.find.outputs.tag
+        run: |
+          grep -q 'bicomon shares.*PASS' test-ci/build/output.log
+          grep -qE '[0-9]+ Tests 0 Failures' test-ci/build/output.log
+      - name: Build firmware
+        if: steps.find.outputs.tag
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: ${{ steps.patch.outputs.idf }}
+          target: esp32s3
+          command: GITHUB_ACTIONS="true" idf.py build && python tools/test_ca_bundle.py --build-dir build
+          path: '.'
+      # Stays a pre-release until someone tests it on a real miner and publishes it.
+      - name: Create pre-release
+        if: steps.find.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.find.outputs.tag }}
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          cp build/esp-miner.bin "$RUNNER_TEMP/esp-miner-$TAG-bicomon-source.tar.gz" "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out"
+          sha256sum esp-miner.bin > esp-miner.bin.sha256
+          gh release create "$TAG-bicomon" * --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "$TAG-bicomon" \
+            --notes "Unofficial build of [ESP-Miner $TAG]($UPSTREAM/releases/tag/$TAG) with the Bicomon patch. Not tested on a real miner yet. Source code is attached (GPL-3.0)."
