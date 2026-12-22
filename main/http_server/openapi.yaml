@@ -813,6 +813,19 @@ components:
           type: string
           description: Version bits of the share
 
+    BicomonShare:
+      type: object
+      required:
+        - header
+        - difficulty
+      properties:
+        header:
+          type: string
+          description: 80-byte block header as hex
+        difficulty:
+          type: number
+          description: Difficulty of the share
+
     Settings:
       type: object
       properties:
@@ -1153,6 +1166,25 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SystemScoreboardEntry'
+
+  /api/bicomon/shares:
+    get:
+      summary: Get recent high difficulty shares
+      description: Returns up to 64 shares of difficulty 1M or more since boot, newest first
+      operationId: getBicomonShares
+      tags:
+        - system
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BicomonShare'
+        '401':
+          description: Unauthorized - Client not in allowed network range
 
   /api/system/pause:
     post:

@@ -15,6 +15,7 @@
 #include "asic.h"
 #include "freertos/task.h"
 #include "scoreboard.h"
+#include "bicomon_shares.h"
 #include "self_test.h"
 
 static const char *TAG = "asic_result";
@@ -149,6 +150,7 @@ void ASIC_result_task(void *pvParameters)
         SYSTEM_notify_found_nonce(GLOBAL_STATE, nonce_diff, active_job->target);
 
         scoreboard_add(&GLOBAL_STATE->SYSTEM_MODULE.scoreboard, nonce_diff, active_job->jobid, active_job->extranonce2, active_job->ntime, asic_result->nonce, version_bits);
+        bicomon_shares_add(active_job, asic_result->nonce, asic_result->rolled_version, nonce_diff);
 
         free(active_job->jobid);
         free(active_job->extranonce2);

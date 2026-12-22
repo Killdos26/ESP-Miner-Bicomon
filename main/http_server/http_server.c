@@ -45,6 +45,7 @@
 #include "log_buffer.h"
 #include "cjson_utils.h"
 #include "utils.h"
+#include "bicomon_shares.h"
 
 static const char * TAG = "http_server";
 static const char * CORS_TAG = "CORS";
@@ -1655,6 +1656,40 @@ static esp_err_t GET_scoreboard(httpd_req_t * req)
     return res;
 }
 
+static esp_err_t GET_bicomon_shares(httpd_req_t * req)
+{
+    if (is_network_allowed(req) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+    }
+
+    httpd_resp_set_type(req, "application/json");
+
+    // Set CORS headers
+    if (set_cors_headers(req) != ESP_OK) {
+        httpd_resp_send_500(req);
+        return ESP_OK;
+    }
+
+    cJSON * root = cJSON_CreateArray();
+    BicomonShare share;
+
+    for (size_t i = 0; bicomon_shares_get(i, &share); i++) {
+        char header[sizeof(share.header) * 2 + 1];
+        bin2hex(share.header, sizeof(share.header), header, sizeof(header));
+
+        cJSON *entry = cJSON_CreateObject();
+        cJSON_AddStringToObject(entry, "header", header);
+        cJSON_AddNumberToObject(entry, "difficulty", share.difficulty);
+        cJSON_AddItemToArray(root, entry);
+    }
+
+    esp_err_t res = HTTP_send_json(req, root, &api_common_prebuffer_len);
+
+    cJSON_Delete(root);
+
+    return res;
+}
+
 esp_err_t POST_WWW_update(httpd_req_t * req)
 {
     if (is_network_allowed(req) != ESP_OK) {
@@ -1925,6 +1960,14 @@ esp_err_t start_rest_server(GlobalState * global_state)
         .user_ctx = rest_context
     };
     httpd_register_uri_handler(server, &scoreboard_get_uri);
+
+    httpd_uri_t bicomon_shares_get_uri = {
+        .uri = "/api/bicomon/shares",
+        .method = HTTP_GET,
+        .handler = GET_bicomon_shares,
+        .user_ctx = rest_context
+    };
+    httpd_register_uri_handler(server, &bicomon_shares_get_uri);
 
     /* URI handler for WiFi scan */
     httpd_uri_t wifi_scan_get_uri = {
