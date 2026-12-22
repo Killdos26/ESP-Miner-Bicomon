@@ -9,6 +9,8 @@ import {
   SystemStatistics as ISystemStatistics,
   SystemAsic as ISystemASIC,
   SystemScoreboardEntry as ISystemScoreboardEntry,
+  BicomonShare,
+  BicomonStatus,
   Settings,
   GenericResponse
 } from '../generated/models';
@@ -323,6 +325,22 @@ export class SystemApiService {
         nonce: "00000001",
         version_bits: "20000000"
       }]).pipe(delay(1000));
+  }
+
+  public getBicomonStatus(): Observable<BicomonStatus> {
+    if (!environment.mock) {
+      return this.httpClient.get<BicomonStatus>('/api/bicomon/status').pipe(timeout(5000));
+    }
+
+    return of({ url: 'https://example.com', keySet: true, bypassSet: false, found: 2, sent: 1, lastStatus: 200 }).pipe(delay(1000));
+  }
+
+  public getBicomonShares(): Observable<BicomonShare[]> {
+    if (!environment.mock) {
+      return this.httpClient.get<BicomonShare[]>('/api/bicomon/shares').pipe(timeout(5000));
+    }
+
+    return of([{ header: '00'.repeat(80), difficulty: 2045013.88, coinbase: '01000000', merkle: [] }]).pipe(delay(1000));
   }
 
   public restart(uri: string = ''): Observable<GenericResponse> {

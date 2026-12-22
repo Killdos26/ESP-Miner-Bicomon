@@ -7,6 +7,7 @@
 #include "cJSON.h"
 
 #include "asic_result_task.h"
+#include "bicomon_upload_task.h"
 #include "create_jobs_task.h"
 #include "hashrate_monitor_task.h"
 #include "fan_controller_task.h"
@@ -245,6 +246,9 @@ void app_main(void)
         protocol_coordinator_init(&GLOBAL_STATE);
         if (xTaskCreateWithCaps(protocol_coordinator_task, "protocol coord", 8192, (void *) &GLOBAL_STATE, 5, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
             ESP_LOGE(TAG, "Error creating protocol coordinator task");
+        }
+        if (xTaskCreateWithCaps(bicomon_upload_task, "bicomon upload", 8192, NULL, 1, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
+            ESP_LOGE(TAG, "Error creating bicomon upload task");
         }
     }
 

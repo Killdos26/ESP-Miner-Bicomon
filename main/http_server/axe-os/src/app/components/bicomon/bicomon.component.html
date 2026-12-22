@@ -1,0 +1,69 @@
+<div class="card">
+  <h2>Bicomon</h2>
+
+  @if (status$ | async; as status) {
+    <p class="mt-4">{{ uploadState(status) }}</p>
+    <p class="text-secondary mt-2">Since restart: {{ status.found }} found, {{ status.sent }} sent. Shares always go to your mining pool first.</p>
+  }
+
+  @if (form) {
+    <form [formGroup]="form" class="mt-5">
+      <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
+        <label for="bicomonUrl" class="w-full md:w-2/12 font-medium">
+          <tooltip-text-icon text="Server Address" tooltip="Address of the Bicomon server, starting with https://" />
+        </label>
+        <div class="w-full md:w-10/12">
+          <input class="input-text" id="bicomonUrl" type="text" formControlName="bicomonUrl" maxlength="128" autocomplete="off" placeholder="https://" />
+        </div>
+      </div>
+      <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
+        <label for="bicomonKey" class="w-full md:w-2/12 font-medium">
+          <tooltip-text-icon text="Device Key" tooltip="Copy this from your Bicomon account" />
+        </label>
+        <div class="w-full md:w-10/12">
+          <input class="input-text" id="bicomonKey" type="password" formControlName="bicomonKey" maxlength="128" autocomplete="off" placeholder="bcm_" />
+        </div>
+      </div>
+      <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
+        <label for="bicomonBypass" class="w-full md:w-2/12 font-medium">
+          <tooltip-text-icon text="Bypass Value" tooltip="Only needed while the server is locked with a password. Leave empty otherwise." />
+        </label>
+        <div class="w-full md:w-10/12">
+          <input class="input-text" id="bicomonBypass" type="password" formControlName="bicomonBypass" maxlength="128" autocomplete="off" placeholder="Optional" />
+        </div>
+      </div>
+      <button type="button" class="btn" [disabled]="!form.dirty || form.invalid" (click)="save()">Save</button>
+    </form>
+  }
+</div>
+
+<div class="card mt-4">
+  <h2>Recent Shares</h2>
+
+  @if (shares$ | async; as shares) {
+    @if (shares.length === 0) {
+      <p class="text-secondary mt-4">No share of difficulty 1M or more since restart.</p>
+    } @else {
+      <div class="mt-4 overflow-x-auto">
+        <table class="w-full">
+          <thead>
+            <tr>
+              <th class="text-secondary font-medium text-left">Difficulty</th>
+              <th class="text-secondary font-medium text-left">Address Proof</th>
+              <th class="text-secondary font-medium text-left">Block Header</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (share of shares; track share.header) {
+              <tr>
+                <td class="pr-3">{{ share.difficulty | diffSuffix }}</td>
+                <td class="pr-3">{{ share.coinbase ? 'Yes' : 'No' }}</td>
+                <td class="font-monospace break-all">{{ share.header }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

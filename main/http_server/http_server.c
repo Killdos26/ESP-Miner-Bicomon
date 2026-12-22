@@ -45,7 +45,7 @@
 #include "log_buffer.h"
 #include "cjson_utils.h"
 #include "utils.h"
-#include "bicomon_shares.h"
+#include "bicomon_upload_task.h"
 
 static const char * TAG = "http_server";
 static const char * CORS_TAG = "CORS";
@@ -916,6 +916,10 @@ bool check_settings_and_update(const cJSON * const root, char **redirect_url)
             ESP_LOGW(TAG, "Invalid display config: '%s'", item->valuestring);
             result = false;
         }
+        if (key == NVS_CONFIG_BICOMON_URL && cJSON_IsString(item) && item->valuestring[0] && strncmp(item->valuestring, "https://", 8) != 0) {
+            ESP_LOGW(TAG, "Bicomon server address must start with https://");
+            result = false;
+        }
         if (key == NVS_CONFIG_ROTATION && item->valueint != 0 && item->valueint != 90 && item->valueint != 180 && item->valueint != 270) {
             ESP_LOGW(TAG, "Invalid display rotation: '%d'", item->valueint);
             result = false;
@@ -1671,18 +1675,36 @@ static esp_err_t GET_bicomon_shares(httpd_req_t * req)
     }
 
     cJSON * root = cJSON_CreateArray();
-    BicomonShare share;
-
-    for (size_t i = 0; bicomon_shares_get(i, &share); i++) {
-        char header[sizeof(share.header) * 2 + 1];
-        bin2hex(share.header, sizeof(share.header), header, sizeof(header));
-
-        cJSON *entry = cJSON_CreateObject();
-        cJSON_AddStringToObject(entry, "header", header);
-        cJSON_AddNumberToObject(entry, "difficulty", share.difficulty);
-        cJSON_AddItemToArray(root, entry);
+    BicomonShare *share = heap_caps_malloc(sizeof(BicomonShare), MALLOC_CAP_SPIRAM);
+    if (share) {
+        for (uint32_t number = bicomon_shares_total(); number > 0 && bicomon_shares_get(number - 1, share); number--) {
+            cJSON_AddItemToArray(root, bicomon_share_to_json(share));
+        }
+        free(share);
     }
 
+    esp_err_t res = HTTP_send_json(req, root, &api_common_prebuffer_len);
+
+    cJSON_Delete(root);
+
+    return res;
+}
+
+static esp_err_t GET_bicomon_status(httpd_req_t * req)
+{
+    if (is_network_allowed(req) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+    }
+
+    httpd_resp_set_type(req, "application/json");
+
+    // Set CORS headers
+    if (set_cors_headers(req) != ESP_OK) {
+        httpd_resp_send_500(req);
+        return ESP_OK;
+    }
+
+    cJSON * root = bicomon_status_to_json();
     esp_err_t res = HTTP_send_json(req, root, &api_common_prebuffer_len);
 
     cJSON_Delete(root);
@@ -1887,7 +1909,7 @@ esp_err_t start_rest_server(GlobalState * global_state)
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.stack_size = 8192;
     config.max_open_sockets = 20;
-    config.max_uri_handlers = 26;
+    config.max_uri_handlers = 27;
     config.close_fn = websocket_close_fn;
     config.lru_purge_enable = true;
     config.keep_alive_enable = true;
@@ -1968,6 +1990,14 @@ esp_err_t start_rest_server(GlobalState * global_state)
         .user_ctx = rest_context
     };
     httpd_register_uri_handler(server, &bicomon_shares_get_uri);
+
+    httpd_uri_t bicomon_status_get_uri = {
+        .uri = "/api/bicomon/status",
+        .method = HTTP_GET,
+        .handler = GET_bicomon_status,
+        .user_ctx = rest_context
+    };
+    httpd_register_uri_handler(server, &bicomon_status_get_uri);
 
     /* URI handler for WiFi scan */
     httpd_uri_t wifi_scan_get_uri = {

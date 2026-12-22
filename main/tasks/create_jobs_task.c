@@ -10,6 +10,7 @@
 #include "esp_timer.h"
 
 #include "asic.h"
+#include "bicomon_shares.h"
 #include "system.h"
 #include "esp_heap_caps.h"
 #include "sv2_protocol.h"
@@ -213,6 +214,10 @@ static void generate_work(GlobalState *GLOBAL_STATE, mining_notify *notification
 
     construct_bm_job(notification, merkle_root, GLOBAL_STATE->version_mask, difficulty, next_job);
 
+    if (extranonce_2 == 0) {
+        bicomon_job_add_v1(notification, GLOBAL_STATE->extranonce_str, GLOBAL_STATE->extranonce_2_len);
+    }
+
     next_job->extranonce2 = strdup(extranonce_2_str);
     next_job->jobid = strdup(notification->job_id);
     next_job->version_mask = GLOBAL_STATE->version_mask;
@@ -320,6 +325,13 @@ static void generate_work_sv2_ext(GlobalState *GLOBAL_STATE, sv2_ext_job_t *ext_
     }
 
     uint32_t version_mask = GLOBAL_STATE->version_mask;
+
+    if (extranonce_2_counter == 0) {
+        bicomon_job_add(ext_job->coinbase_prefix, ext_job->coinbase_prefix_len,
+                        conn->extranonce_prefix, conn->extranonce_prefix_len, conn->extranonce_size,
+                        ext_job->coinbase_suffix, ext_job->coinbase_suffix_len,
+                        (const uint8_t (*)[32])ext_job->merkle_path, ext_job->merkle_path_count);
+    }
 
     // Derive extranonce_2 from counter
     // SV2 spec: extranonce_size is the miner's rollable portion (not total)

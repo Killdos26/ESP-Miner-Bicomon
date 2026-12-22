@@ -2,6 +2,14 @@
 #include "utils.h"
 #include "../../../main/tasks/bicomon_shares.c"
 
+static BicomonShare share;
+
+static void reset(void)
+{
+    jobs_total = 0;
+    shares_total = 0;
+}
+
 TEST_CASE("bicomon shares keep verifiable headers of high difficulty results", "[stratum][bicomon]")
 {
     // Genesis block
@@ -9,15 +17,17 @@ TEST_CASE("bicomon shares keep verifiable headers of high difficulty results", "
     uint8_t merkle_root[32];
     hex2bin("3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a", merkle_root, 32);
     reverse_32bit_words(merkle_root, job.merkle_root);
-    BicomonShare share;
 
-    total = 0;
+    reset();
     bicomon_shares_add(&job, 2083236893, 1, BICOMON_MIN_DIFFICULTY - 1);
+    TEST_ASSERT_EQUAL(0, bicomon_shares_total());
     TEST_ASSERT_FALSE(bicomon_shares_get(0, &share));
 
     bicomon_shares_add(&job, 2083236893, 1, BICOMON_MIN_DIFFICULTY);
+    TEST_ASSERT_EQUAL(1, bicomon_shares_total());
     TEST_ASSERT_TRUE(bicomon_shares_get(0, &share));
     TEST_ASSERT_FALSE(bicomon_shares_get(1, &share));
+    TEST_ASSERT_EQUAL(0, share.proof.coinbase_len);
 
     uint8_t hash[32], expected[32];
     double_sha256_bin(share.header, sizeof(share.header), hash);
@@ -28,15 +38,54 @@ TEST_CASE("bicomon shares keep verifiable headers of high difficulty results", "
 TEST_CASE("bicomon shares drop the oldest when full", "[stratum][bicomon]")
 {
     bm_job job = { 0 };
-    BicomonShare share;
 
-    total = 0;
+    reset();
     for (int i = 0; i < BICOMON_MAX_SHARES + 3; i++) {
         bicomon_shares_add(&job, i, 0, BICOMON_MIN_DIFFICULTY + i);
     }
-    TEST_ASSERT_TRUE(bicomon_shares_get(0, &share));
-    TEST_ASSERT_TRUE(share.difficulty == BICOMON_MIN_DIFFICULTY + BICOMON_MAX_SHARES + 2);
-    TEST_ASSERT_TRUE(bicomon_shares_get(BICOMON_MAX_SHARES - 1, &share));
+    TEST_ASSERT_EQUAL(BICOMON_MAX_SHARES + 3, bicomon_shares_total());
+    TEST_ASSERT_FALSE(bicomon_shares_get(2, &share));
+    TEST_ASSERT_TRUE(bicomon_shares_get(3, &share));
     TEST_ASSERT_TRUE(share.difficulty == BICOMON_MIN_DIFFICULTY + 3);
-    TEST_ASSERT_FALSE(bicomon_shares_get(BICOMON_MAX_SHARES, &share));
+    TEST_ASSERT_TRUE(bicomon_shares_get(BICOMON_MAX_SHARES + 2, &share));
+    TEST_ASSERT_TRUE(share.difficulty == BICOMON_MIN_DIFFICULTY + BICOMON_MAX_SHARES + 2);
+    TEST_ASSERT_FALSE(bicomon_shares_get(BICOMON_MAX_SHARES + 3, &share));
+}
+
+TEST_CASE("bicomon shares prove the coinbase of the job they were found on", "[stratum][bicomon]")
+{
+    uint8_t branches[2][32];
+    memset(branches[0], 0x11, 32);
+    memset(branches[1], 0x22, 32);
+    mining_notify notification = {
+        .coinbase_1 = "0100000001aabb", .coinbase_2 = "ccddeeff00", .merkle_branches = (uint8_t *)branches, .n_merkle_branches = 2,
+    };
+    mining_notify newer = notification;
+    newer.coinbase_1 = "0100000001aabc";
+
+    reset();
+    bicomon_job_add_v1(&notification, "e9695791", 4);
+    bicomon_job_add_v1(&newer, "e9695791", 4);
+
+    uint8_t hash[32];
+    calculate_coinbase_tx_hash(notification.coinbase_1, notification.coinbase_2, "e9695791", "99999999", hash);
+    calculate_merkle_root_hash(hash, (const uint8_t (*)[32])branches, 2, hash);
+    bm_job job = { .extranonce2 = "99999999" };
+    reverse_32bit_words(hash, job.merkle_root);
+
+    bicomon_shares_add(&job, 0, 0, BICOMON_MIN_DIFFICULTY);
+    TEST_ASSERT_TRUE(bicomon_shares_get(0, &share));
+
+    uint8_t expected[20];
+    hex2bin("0100000001aabbe969579199999999ccddeeff00", expected, sizeof(expected));
+    TEST_ASSERT_EQUAL(sizeof(expected), share.proof.coinbase_len);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, share.proof.coinbase, sizeof(expected));
+    TEST_ASSERT_EQUAL(2, share.proof.merkle_count);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(branches, share.proof.merkle, sizeof(branches));
+
+    // A share from a job that is not kept anymore has no proof
+    job.extranonce2 = "88888888";
+    bicomon_shares_add(&job, 0, 0, BICOMON_MIN_DIFFICULTY);
+    TEST_ASSERT_TRUE(bicomon_shares_get(1, &share));
+    TEST_ASSERT_EQUAL(0, share.proof.coinbase_len);
 }

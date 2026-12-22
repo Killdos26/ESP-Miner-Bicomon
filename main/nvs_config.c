@@ -87,6 +87,10 @@ static Settings settings[NVS_CONFIG_COUNT] = {
     [NVS_CONFIG_THEME_SCHEME]                          = {.nvs_key_name = "themescheme",     .type = TYPE_STR,   .default_value = {.str = DEFAULT_THEME}},
     [NVS_CONFIG_THEME_COLOR]                           = {.nvs_key_name = "themecolor",      .type = TYPE_STR,   .default_value = {.str = DEFAULT_COLOR}},
     [NVS_CONFIG_SCOREBOARD]                            = {.nvs_key_name = "scoreboard",      .type = TYPE_STR,   .array_size = MAX_SCOREBOARD},
+
+    [NVS_CONFIG_BICOMON_URL]                           = {.nvs_key_name = "bicomon_url",    .type = TYPE_STR,   .default_value = {.str = ""},                                          .rest_name = "bicomonUrl",                         .min = 0,  .max = 128},
+    [NVS_CONFIG_BICOMON_KEY]                           = {.nvs_key_name = "bicomon_key",    .type = TYPE_STR,   .default_value = {.str = ""},                                          .rest_name = "bicomonKey",                         .min = 0,  .max = 128},
+    [NVS_CONFIG_BICOMON_BYPASS]                        = {.nvs_key_name = "bicomon_bypass", .type = TYPE_STR,   .default_value = {.str = ""},                                          .rest_name = "bicomonBypass",                      .min = 0,  .max = 128},
     
     [NVS_CONFIG_BOARD_VERSION]                         = {.nvs_key_name = "boardversion",    .type = TYPE_STR,   .default_value = {.str = "000"}},
     [NVS_CONFIG_DEVICE_MODEL]                          = {.nvs_key_name = "devicemodel",     .type = TYPE_STR,   .default_value = {.str = "unknown"}},

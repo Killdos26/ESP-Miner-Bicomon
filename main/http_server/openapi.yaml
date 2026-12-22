@@ -825,10 +825,59 @@ components:
         difficulty:
           type: number
           description: Difficulty of the share
+        coinbase:
+          type: string
+          description: Coinbase transaction without witness data as hex, missing when the share has no proof
+        merkle:
+          type: array
+          description: Merkle branch from the coinbase to the merkle root in the header
+          items:
+            type: string
+
+    BicomonStatus:
+      type: object
+      required:
+        - url
+        - keySet
+        - bypassSet
+        - found
+        - sent
+        - lastStatus
+      properties:
+        url:
+          type: string
+          description: Address of the Bicomon server, empty when uploads are off
+        keySet:
+          type: boolean
+          description: Whether a device key is stored
+        bypassSet:
+          type: boolean
+          description: Whether a protection bypass value is stored
+        found:
+          type: number
+          description: Shares of difficulty 1M or more since boot
+        sent:
+          type: number
+          description: Shares accepted by the server since boot
+        lastStatus:
+          type: number
+          description: HTTP status of the last upload, -1 when the server was not reached, 0 before the first upload
 
     Settings:
       type: object
       properties:
+        bicomonUrl:
+          type: string
+          maxLength: 128
+          description: Address of the Bicomon server, must start with https://
+        bicomonKey:
+          type: string
+          maxLength: 128
+          description: Device key for the Bicomon server
+        bicomonBypass:
+          type: string
+          maxLength: 128
+          description: Optional protection bypass value for the Bicomon server
         useFallbackStratum:
           type: number
           description: Forces the use the fallback stratum pool
@@ -1183,6 +1232,23 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/BicomonShare'
+        '401':
+          description: Unauthorized - Client not in allowed network range
+
+  /api/bicomon/status:
+    get:
+      summary: Get share upload status
+      description: Returns the Bicomon server settings and upload counters without revealing the keys
+      operationId: getBicomonStatus
+      tags:
+        - system
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BicomonStatus'
         '401':
           description: Unauthorized - Client not in allowed network range
 
