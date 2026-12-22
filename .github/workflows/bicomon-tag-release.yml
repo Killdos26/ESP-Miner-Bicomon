@@ -1,0 +1,80 @@
+name: Bicomon Tag Release
+
+on:
+  push:
+    tags: ['v*-bicomon.*']
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  UPSTREAM: https://github.com/bitaxeorg/ESP-Miner
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          submodules: 'recursive'
+          fetch-depth: 0
+      - name: Check tag and write changelog
+        run: tools/bicomon_release_notes.sh "$TAG" > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
+      - name: Set version and pack source
+        run: |
+          echo "$TAG" > version.txt
+          mkdir "$RUNNER_TEMP/out"
+          tar --exclude=.git -czf "$RUNNER_TEMP/out/esp-miner-$TAG-source.tar.gz" .
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.14.0'
+      - name: Test and build web dist
+        working-directory: ./main/http_server/axe-os
+        run: |
+          npm ci
+          npm run test:ci
+          npm run build
+      - name: Build unit tests
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.0.2
+          target: esp32s3
+          command: GITHUB_ACTIONS="true" idf.py build
+          path: 'test-ci'
+      - name: Run unit tests
+        uses: bitaxeorg/esp32-qemu-test-action@v6
+        with:
+          path: 'test-ci'
+      - name: Check unit test results
+        run: |
+          grep -q 'bicomon shares.*PASS' test-ci/build/output.log
+          grep -qE '[0-9]+ Tests 0 Failures' test-ci/build/output.log
+      - name: Build firmware
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v6.0.2
+          target: esp32s3
+          command: GITHUB_ACTIONS="true" idf.py build && python tools/test_ca_bundle.py --build-dir build
+          path: '.'
+      # The release already exists when the tag was created on the GitHub releases page.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -aqF "$TAG" build/esp-miner.bin
+          cp build/esp-miner.bin "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out"
+          sha256sum esp-miner.bin > esp-miner.bin.sha256
+          export GH_REPO="$GITHUB_REPOSITORY"
+          if gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/body.md"; then
+            gh release upload "$TAG" * --clobber
+            if ! grep -q '^## Changes' "$RUNNER_TEMP/body.md"; then
+              { cat "$RUNNER_TEMP/body.md"; echo; cat "$RUNNER_TEMP/notes.md"; } > "$RUNNER_TEMP/all.md"
+              gh release edit "$TAG" --notes-file "$RUNNER_TEMP/all.md"
+            fi
+          else
+            gh release create "$TAG" * --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
