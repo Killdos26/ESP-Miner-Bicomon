@@ -8,6 +8,8 @@
 #include "stratum_api.h"
 
 #define BICOMON_MIN_DIFFICULTY 1000000.0
+#define BICOMON_LOGIN_DIFFICULTY 100000.0
+#define BICOMON_LOGIN_MAX_AGE_S 3600
 #define BICOMON_MAX_SHARES 64
 #define BICOMON_MAX_COINBASE 2048
 #define BICOMON_MAX_MERKLE 16
@@ -40,5 +42,8 @@ uint32_t bicomon_shares_total(void);
 
 // Shares are numbered from 0 since boot, returns false when the share is not kept anymore or does not exist yet
 bool bicomon_shares_get(uint32_t number, BicomonShare *out);
+
+// Latest result of difficulty BICOMON_LOGIN_DIFFICULTY or more, returns false when there was none within the last hour
+bool bicomon_login_share_get(BicomonShare *out);
 
 #endif /* BICOMON_SHARES_H */

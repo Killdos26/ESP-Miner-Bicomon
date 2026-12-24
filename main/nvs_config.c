@@ -90,6 +90,7 @@ static Settings settings[NVS_CONFIG_COUNT] = {
 
     [NVS_CONFIG_BICOMON_URL]                           = {.nvs_key_name = "bicomon_url",    .type = TYPE_STR,   .default_value = {.str = ""},                                          .rest_name = "bicomonUrl",                         .min = 0,  .max = 128},
     [NVS_CONFIG_BICOMON_KEY]                           = {.nvs_key_name = "bicomon_key",    .type = TYPE_STR,   .default_value = {.str = ""},                                          .rest_name = "bicomonKey",                         .min = 0,  .max = 128},
+    [NVS_CONFIG_BICOMON_DEVICE_KEY]                    = {.nvs_key_name = "bicomon_device", .type = TYPE_STR,   .default_value = {.str = ""}},
     [NVS_CONFIG_BICOMON_BYPASS]                        = {.nvs_key_name = "bicomon_bypass", .type = TYPE_STR,   .default_value = {.str = ""},                                          .rest_name = "bicomonBypass",                      .min = 0,  .max = 128},
     
     [NVS_CONFIG_BOARD_VERSION]                         = {.nvs_key_name = "boardversion",    .type = TYPE_STR,   .default_value = {.str = "000"}},

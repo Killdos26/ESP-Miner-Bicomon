@@ -843,13 +843,14 @@ components:
         - found
         - sent
         - lastStatus
+        - login
       properties:
         url:
           type: string
           description: Address of the Bicomon server, empty when uploads are off
         keySet:
           type: boolean
-          description: Whether a device key is stored
+          description: Whether the miner is connected to a Bicomon server
         bypassSet:
           type: boolean
           description: Whether a protection bypass value is stored
@@ -862,6 +863,33 @@ components:
         lastStatus:
           type: number
           description: HTTP status of the last upload, -1 when the server was not reached, 0 before the first upload
+        login:
+          $ref: '#/components/schemas/BicomonLogin'
+
+    BicomonLogin:
+      type: object
+      required:
+        - state
+      properties:
+        state:
+          type: string
+          enum: [none, waiting, code, guest, error]
+          description: guest means another miner was connected to the address first, so this one only adds cards
+        code:
+          type: string
+          description: Login number to enter on the Bicomon server
+        secondsLeft:
+          type: number
+          description: Seconds until the login number expires
+        address:
+          type: string
+          description: Address the last share pays, as seen by the server
+        message:
+          type: string
+          description: Reason given by the server when the request was refused
+        status:
+          type: number
+          description: HTTP status of a failed request, -1 when the server was not reached
 
     Settings:
       type: object
@@ -873,7 +901,7 @@ components:
         bicomonKey:
           type: string
           maxLength: 128
-          description: Device key for the Bicomon server
+          description: Device key for the Bicomon server, only needed to connect without a login number
         bicomonBypass:
           type: string
           maxLength: 128
@@ -1245,6 +1273,23 @@ paths:
       responses:
         '200':
           description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BicomonStatus'
+        '401':
+          description: Unauthorized - Client not in allowed network range
+
+  /api/bicomon/login:
+    post:
+      summary: Request a login number
+      description: Connects the miner and asks the Bicomon server for a login number, using a recent share of difficulty 100K or more as proof
+      operationId: requestBicomonLogin
+      tags:
+        - system
+      responses:
+        '200':
+          description: Request started, the number appears in the share upload status
           content:
             application/json:
               schema:
