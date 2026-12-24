@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_attr.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "bicomon_shares.h"
 #include "utils.h"
 
@@ -19,6 +21,9 @@ static pthread_mutex_t jobs_lock = PTHREAD_MUTEX_INITIALIZER;
 
 EXT_RAM_BSS_ATTR static BicomonShare shares[BICOMON_MAX_SHARES];
 static uint32_t shares_total;
+EXT_RAM_BSS_ATTR static BicomonShare login_share;
+static bool login_share_set;
+static TickType_t login_share_time;
 static pthread_mutex_t shares_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void bicomon_job_add(const uint8_t *prefix, size_t prefix_len, const uint8_t *extranonce_1, size_t extranonce_1_len,
@@ -87,13 +92,13 @@ static void find_proof(const uint8_t merkle_root[32], const char *extranonce_2, 
 
 void bicomon_shares_add(const bm_job *job, uint32_t nonce, uint32_t version, double difficulty)
 {
-    if (!(difficulty >= BICOMON_MIN_DIFFICULTY)) return;
+    if (!(difficulty >= BICOMON_LOGIN_DIFFICULTY)) return;
 
     uint8_t merkle_root[32];
     reverse_32bit_words(job->merkle_root, merkle_root);
 
     pthread_mutex_lock(&shares_lock);
-    BicomonShare *share = &shares[shares_total % BICOMON_MAX_SHARES];
+    BicomonShare *share = &login_share;
     memcpy(share->header, &version, 4);
     reverse_32bit_words(job->prev_block_hash, share->header + 4);
     memcpy(share->header + 36, merkle_root, 32);
@@ -102,7 +107,11 @@ void bicomon_shares_add(const bm_job *job, uint32_t nonce, uint32_t version, dou
     memcpy(share->header + 76, &nonce, 4);
     share->difficulty = difficulty;
     find_proof(merkle_root, job->extranonce2, &share->proof);
-    shares_total++;
+    login_share_set = share->proof.coinbase_len > 0;
+    login_share_time = xTaskGetTickCount();
+    if (difficulty >= BICOMON_MIN_DIFFICULTY) {
+        shares[shares_total++ % BICOMON_MAX_SHARES] = *share;
+    }
     pthread_mutex_unlock(&shares_lock);
 }
 
@@ -121,6 +130,18 @@ bool bicomon_shares_get(uint32_t number, BicomonShare *out)
     bool found = number < shares_total && shares_total - number <= BICOMON_MAX_SHARES;
     if (found) {
         *out = shares[number % BICOMON_MAX_SHARES];
+    }
+    pthread_mutex_unlock(&shares_lock);
+
+    return found;
+}
+
+bool bicomon_login_share_get(BicomonShare *out)
+{
+    pthread_mutex_lock(&shares_lock);
+    bool found = login_share_set && xTaskGetTickCount() - login_share_time < pdMS_TO_TICKS(BICOMON_LOGIN_MAX_AGE_S * 1000);
+    if (found) {
+        *out = login_share;
     }
     pthread_mutex_unlock(&shares_lock);
 

@@ -332,7 +332,15 @@ export class SystemApiService {
       return this.httpClient.get<BicomonStatus>('/api/bicomon/status').pipe(timeout(5000));
     }
 
-    return of({ url: 'https://example.com', keySet: true, bypassSet: false, found: 2, sent: 1, lastStatus: 200 }).pipe(delay(1000));
+    return of({ url: 'https://example.com', keySet: true, bypassSet: false, found: 2, sent: 1, lastStatus: 200, login: { state: 'none' as const } }).pipe(delay(1000));
+  }
+
+  public requestBicomonLogin(): Observable<BicomonStatus> {
+    if (!environment.mock) {
+      return this.httpClient.post<BicomonStatus>('/api/bicomon/login', {}).pipe(timeout(5000));
+    }
+
+    return this.getBicomonStatus();
   }
 
   public getBicomonShares(): Observable<BicomonShare[]> {

@@ -8,6 +8,7 @@ static void reset(void)
 {
     jobs_total = 0;
     shares_total = 0;
+    login_share_set = false;
 }
 
 TEST_CASE("bicomon shares keep verifiable headers of high difficulty results", "[stratum][bicomon]")
@@ -88,4 +89,43 @@ TEST_CASE("bicomon shares prove the coinbase of the job they were found on", "[s
     bicomon_shares_add(&job, 0, 0, BICOMON_MIN_DIFFICULTY);
     TEST_ASSERT_TRUE(bicomon_shares_get(1, &share));
     TEST_ASSERT_EQUAL(0, share.proof.coinbase_len);
+}
+
+TEST_CASE("bicomon shares keep the latest provable result for the login", "[stratum][bicomon]")
+{
+    uint8_t branch[1][32];
+    memset(branch[0], 0x33, 32);
+    mining_notify notification = {
+        .coinbase_1 = "0100000001aabb", .coinbase_2 = "ccddeeff00", .merkle_branches = (uint8_t *)branch, .n_merkle_branches = 1,
+    };
+    uint8_t hash[32];
+    calculate_coinbase_tx_hash(notification.coinbase_1, notification.coinbase_2, "e9695791", "99999999", hash);
+    calculate_merkle_root_hash(hash, (const uint8_t (*)[32])branch, 1, hash);
+    bm_job job = { .extranonce2 = "99999999" };
+    reverse_32bit_words(hash, job.merkle_root);
+
+    reset();
+    bicomon_job_add_v1(&notification, "e9695791", 4);
+    bicomon_shares_add(&job, 1, 0, BICOMON_LOGIN_DIFFICULTY - 1);
+    TEST_ASSERT_FALSE(bicomon_login_share_get(&share));
+
+    bicomon_shares_add(&job, 2, 0, BICOMON_LOGIN_DIFFICULTY);
+    TEST_ASSERT_TRUE(bicomon_login_share_get(&share));
+    TEST_ASSERT_EQUAL(2, share.header[76]);
+    TEST_ASSERT_EQUAL(20, share.proof.coinbase_len);
+    TEST_ASSERT_EQUAL(0, bicomon_shares_total());
+
+    // A card share is kept in both places
+    bicomon_shares_add(&job, 3, 0, BICOMON_MIN_DIFFICULTY);
+    TEST_ASSERT_TRUE(bicomon_login_share_get(&share));
+    TEST_ASSERT_EQUAL(3, share.header[76]);
+    TEST_ASSERT_EQUAL(1, bicomon_shares_total());
+
+    login_share_time -= pdMS_TO_TICKS(BICOMON_LOGIN_MAX_AGE_S * 1000);
+    TEST_ASSERT_FALSE(bicomon_login_share_get(&share));
+
+    // Without a proof the server can not tell the address
+    job.extranonce2 = "88888888";
+    bicomon_shares_add(&job, 4, 0, BICOMON_LOGIN_DIFFICULTY);
+    TEST_ASSERT_FALSE(bicomon_login_share_get(&share));
 }

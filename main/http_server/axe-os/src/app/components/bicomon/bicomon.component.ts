@@ -14,6 +14,7 @@ const STORED_SECRET = '*****';
 @Component({
   selector: 'app-bicomon',
   templateUrl: './bicomon.component.html',
+  styleUrls: ['./bicomon.component.scss'],
   standalone: false
 })
 export class BicomonComponent implements OnInit, OnDestroy {
@@ -40,7 +41,6 @@ export class BicomonComponent implements OnInit, OnDestroy {
       .subscribe(status => {
         this.form = this.fb.group({
           bicomonUrl: [status.url, [Validators.pattern(/^\s*(https:\/\/\S+)?\s*$/), Validators.maxLength(128)]],
-          bicomonKey: [status.keySet ? STORED_SECRET : '', [Validators.maxLength(128)]],
           bicomonBypass: [status.bypassSet ? STORED_SECRET : '', [Validators.maxLength(128)]]
         });
       });
@@ -49,6 +49,33 @@ export class BicomonComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  public requestLogin() {
+    this.systemService.requestBicomonLogin().subscribe({
+      next: status => {
+        const url = this.form?.get('bicomonUrl');
+        if (url?.pristine && status.url) url.setValue(status.url);
+        this.refresh$.next();
+      },
+      error: (err: HttpErrorResponse) => this.toastr.error(`Could not ask for a login number. ${getHttpErrorMessage(err)}`)
+    });
+  }
+
+  public minutesLeft(status: BicomonStatus): number {
+    return Math.ceil((status.login.secondsLeft ?? 0) / 60);
+  }
+
+  public loginMessage(status: BicomonStatus): string {
+    const { state, message, address, status: code = 0 } = status.login;
+    if (state === 'waiting') return 'Waiting for a share of difficulty 100K or more. This takes about 7 minutes at 1 TH/s, and the number then appears here.';
+    if (state === 'guest') return `Connected. Another miner was connected to ${address} first, so get the login number there. This miner adds cards to the same address.`;
+    if (state !== 'error') return '';
+    if (message) return message;
+    if (code === -1) return 'Server not reached. Please try again.';
+    if ((code >= 300 && code < 400) || code === 401 || code === 403) return `Server is locked (${code}). Check the bypass value.`;
+    if (code === 404) return 'This server does not offer login numbers (404). Check the server address.';
+    return `Server error (${code}). Please try again.`;
   }
 
   public save() {
@@ -75,11 +102,11 @@ export class BicomonComponent implements OnInit, OnDestroy {
   }
 
   public uploadState(status: BicomonStatus): string {
-    if (!status.url || !status.keySet) return 'Off. Enter the server address and device key to send shares.';
+    if (!status.url || !status.keySet) return 'Not connected. Get a login number to start sending shares.';
     if (status.lastStatus === 0) return 'Ready. Waiting for the next share.';
     if (status.lastStatus >= 200 && status.lastStatus < 300) return 'Working. The last share was sent.';
     if (status.lastStatus === -1) return 'Server not reached. Trying again.';
-    if (status.lastStatus === 401 || status.lastStatus === 403) return `Server refused the key (${status.lastStatus}). Check the device key and bypass value.`;
+    if (status.lastStatus === 401 || status.lastStatus === 403) return `Server refused this miner (${status.lastStatus}). Get a new login number or check the bypass value.`;
     if (status.lastStatus >= 300 && status.lastStatus < 400) return `Server is locked (${status.lastStatus}). Check the server address and bypass value.`;
     if (status.lastStatus === 404) return 'Not a Bicomon server (404). Check the server address.';
     return `Server error (${status.lastStatus}).`;

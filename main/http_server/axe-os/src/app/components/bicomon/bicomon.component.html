@@ -2,6 +2,17 @@
   <h2>Bicomon</h2>
 
   @if (status$ | async; as status) {
+    <div class="mt-4" aria-live="polite">
+      @if (status.login.state === 'code') {
+        <p class="text-secondary">Login number</p>
+        <p class="bicomon-code font-monospace font-bold">{{ status.login.code }}</p>
+        <p>Open <a [href]="status.url" target="_blank" rel="noopener">{{ status.url }}</a>, enter this address, then enter the number at the bottom of My Dex. It works once and expires in {{ minutesLeft(status) }} min.</p>
+        <p class="font-monospace break-all mt-2">{{ status.login.address }}</p>
+      } @else {
+        <p>{{ loginMessage(status) }}</p>
+      }
+    </div>
+    <button type="button" class="btn mt-4" [disabled]="status.login.state === 'waiting'" (click)="requestLogin()">Get Login Number</button>
     <p class="mt-4">{{ uploadState(status) }}</p>
     <p class="text-secondary mt-2">Since restart: {{ status.found }} found, {{ status.sent }} sent. Shares always go to your mining pool first.</p>
   }
@@ -14,14 +25,6 @@
         </label>
         <div class="w-full md:w-10/12">
           <input class="input-text" id="bicomonUrl" type="text" formControlName="bicomonUrl" maxlength="128" autocomplete="off" placeholder="https://" />
-        </div>
-      </div>
-      <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
-        <label for="bicomonKey" class="w-full md:w-2/12 font-medium">
-          <tooltip-text-icon text="Device Key" tooltip="Copy this from your Bicomon account" />
-        </label>
-        <div class="w-full md:w-10/12">
-          <input class="input-text" id="bicomonKey" type="password" formControlName="bicomonKey" maxlength="128" autocomplete="off" placeholder="bcm_" />
         </div>
       </div>
       <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">

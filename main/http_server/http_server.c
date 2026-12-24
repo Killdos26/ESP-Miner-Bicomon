@@ -1712,6 +1712,17 @@ static esp_err_t GET_bicomon_status(httpd_req_t * req)
     return res;
 }
 
+static esp_err_t POST_bicomon_login(httpd_req_t * req)
+{
+    if (is_network_allowed(req) != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+    }
+
+    bicomon_login_request();
+
+    return GET_bicomon_status(req);
+}
+
 esp_err_t POST_WWW_update(httpd_req_t * req)
 {
     if (is_network_allowed(req) != ESP_OK) {
@@ -1909,7 +1920,7 @@ esp_err_t start_rest_server(GlobalState * global_state)
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.stack_size = 8192;
     config.max_open_sockets = 20;
-    config.max_uri_handlers = 27;
+    config.max_uri_handlers = 28;
     config.close_fn = websocket_close_fn;
     config.lru_purge_enable = true;
     config.keep_alive_enable = true;
@@ -1998,6 +2009,14 @@ esp_err_t start_rest_server(GlobalState * global_state)
         .user_ctx = rest_context
     };
     httpd_register_uri_handler(server, &bicomon_status_get_uri);
+
+    httpd_uri_t bicomon_login_post_uri = {
+        .uri = "/api/bicomon/login",
+        .method = HTTP_POST,
+        .handler = POST_bicomon_login,
+        .user_ctx = rest_context
+    };
+    httpd_register_uri_handler(server, &bicomon_login_post_uri);
 
     /* URI handler for WiFi scan */
     httpd_uri_t wifi_scan_get_uri = {
